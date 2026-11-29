@@ -1,3 +1,6 @@
+import type { AssetProfile } from './asset-profile';
+import type { AssetSlotRef } from './asset-slot-ref';
+import type { AssetType } from './asset-type';
 import type { MediaResource } from './media-resource';
 
 export interface AssetItem {
@@ -13,7 +16,10 @@ export interface AssetItem {
   driveUri?: string;
   nodeType: 'file' | 'virtual_reference';
   assetKind: 'file' | 'image' | 'video' | 'audio' | 'document' | 'model' | 'other';
-  assetType?: string;
+  assetType?: AssetType;
+  profile?: AssetProfile;
+  /** Ordered reference set: face image, three-view sheet, costume, voice sample, and so on. Absent means the asset carries no references. */
+  slots?: AssetSlotRef[];
   title: string;
   description?: string;
   scene?: string;

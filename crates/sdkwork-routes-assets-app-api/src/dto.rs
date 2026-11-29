@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 pub const ASSET_NODE_SELECT_COLUMNS: &str = "\
     id, tenant_id, space_id, space_type, parent_node_id, shortcut_target_node_id, \
@@ -14,7 +15,32 @@ pub struct ListAssetsQuery {
     pub page_size: Option<i64>,
     pub kind: Option<String>,
     pub source_type: Option<String>,
+    pub asset_type: Option<String>,
     pub q: Option<String>,
+}
+
+/// One caller-supplied asset slot reference.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssetSlotInputRequest {
+    pub slot: String,
+    pub drive_node_id: String,
+    pub label: Option<String>,
+    pub sort_order: Option<i32>,
+}
+
+/// One resolved asset slot reference returned by the catalog.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetSlotResponse {
+    pub slot: String,
+    pub drive_space_id: String,
+    pub drive_node_id: String,
+    pub drive_uri: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_order: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -27,6 +53,9 @@ pub struct CreateAssetRequest {
     pub scene: Option<String>,
     pub source: Option<String>,
     pub tags: Option<Vec<String>>,
+    pub asset_type: Option<String>,
+    pub profile: Option<Value>,
+    pub slots: Option<Vec<AssetSlotInputRequest>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,6 +67,9 @@ pub struct UpdateAssetRequest {
     pub source: Option<String>,
     pub tags: Option<Vec<String>>,
     pub visibility: Option<String>,
+    pub asset_type: Option<String>,
+    pub profile: Option<Value>,
+    pub slots: Option<Vec<AssetSlotInputRequest>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,9 +110,14 @@ pub struct AssetItemResponse {
     pub drive_uri: String,
     pub node_type: String,
     pub asset_kind: String,
+    pub asset_type: String,
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Vec<AssetSlotResponse>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1,7 +1,7 @@
 import { appApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { AssetActionRequest, AssetCollection, AssetCollectionItem, AssetCollectionListData, AssetItem, AssetListData, AssetRelation, CreateAssetCollectionItemRequest, CreateAssetCollectionRequest, CreateAssetRelationRequest, CreateAssetRequest, UpdateAssetRequest } from '../types';
+import type { AssetActionRequest, AssetCollection, AssetCollectionItem, AssetCollectionListData, AssetItem, AssetListData, AssetRelation, AssetType, CreateAssetCollectionItemRequest, CreateAssetCollectionRequest, CreateAssetRelationRequest, CreateAssetRequest, UpdateAssetRequest } from '../types';
 
 
 export class AssetsAssetRelationsApi {
@@ -75,6 +75,7 @@ export interface AssetsListParams {
   pageSize?: number;
   kind?: string;
   sourceType?: string;
+  assetType?: AssetType;
   q?: string;
 }
 
@@ -99,6 +100,7 @@ export class AssetsApi {
       { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
       { name: 'kind', value: params?.kind, style: 'form', explode: true, allowReserved: false },
       { name: 'sourceType', value: params?.sourceType, style: 'form', explode: true, allowReserved: false },
+      { name: 'assetType', value: params?.assetType, style: 'form', explode: true, allowReserved: false },
       { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
     ]);
     return this.client.request<AssetListData>(appendQueryString(appApiPath(`/assets`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });

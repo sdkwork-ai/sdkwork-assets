@@ -63,6 +63,15 @@
             }
           },
           {
+            "name": "assetType",
+            "in": "query",
+            "required": false,
+            "description": "Filter by asset library type. Omitting it keeps every library; `media` matches assets without a declared type.",
+            "schema": {
+              "$ref": "#/components/schemas/AssetType"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -1763,7 +1772,18 @@
             ]
           },
           "assetType": {
-            "type": "string"
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/AssetProfile"
+          },
+          "slots": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "Ordered reference set: face image, three-view sheet, costume, voice sample, and so on. Absent means the asset carries no references.",
+            "items": {
+              "$ref": "#/components/schemas/AssetSlotRef"
+            }
           },
           "title": {
             "type": "string"
@@ -2063,6 +2083,95 @@
           }
         }
       },
+      "AssetType": {
+        "type": "string",
+        "description": "Asset library type. Orthogonal to assetKind: assetKind is the file content kind, assetType is the business library the asset belongs to.",
+        "enum": [
+          "media",
+          "voice",
+          "character",
+          "prop",
+          "scene"
+        ]
+      },
+      "AssetProfile": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Extensible per-type asset profile. Canonical fields are defined by ASSET_SPEC.md section 5 (common: summary, language; per type: speaker, character, prop, and scene fields). The wire contract fixes the shape (JSON object) and the 16 KiB serialized bound; additional fields are preserved on round-trip."
+      },
+      "AssetSlotRole": {
+        "type": "string",
+        "description": "Canonical slot references within an asset library entity.",
+        "enum": [
+          "cover",
+          "face",
+          "three_view_front",
+          "three_view_side",
+          "three_view_back",
+          "costume",
+          "reference",
+          "scene_image",
+          "sample",
+          "preview"
+        ]
+      },
+      "AssetSlotInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "driveNodeId"
+        ],
+        "properties": {
+          "slot": {
+            "$ref": "#/components/schemas/AssetSlotRole"
+          },
+          "driveNodeId": {
+            "type": "string",
+            "description": "Drive node holding the referenced file. The owning space is resolved by the server."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AssetSlotRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "driveSpaceId",
+          "driveNodeId",
+          "driveUri"
+        ],
+        "properties": {
+          "slot": {
+            "$ref": "#/components/schemas/AssetSlotRole"
+          },
+          "driveSpaceId": {
+            "type": "string"
+          },
+          "driveNodeId": {
+            "type": "string"
+          },
+          "driveUri": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CreateAssetRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -2112,6 +2221,19 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "assetType": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/AssetProfile"
+          },
+          "slots": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/AssetSlotInput"
             }
           }
         }
@@ -2508,6 +2630,20 @@
               "organization",
               "public"
             ]
+          },
+          "assetType": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/AssetProfile"
+          },
+          "slots": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "Replaces the whole slot set. An empty array clears every reference.",
+            "items": {
+              "$ref": "#/components/schemas/AssetSlotInput"
+            }
           }
         }
       }

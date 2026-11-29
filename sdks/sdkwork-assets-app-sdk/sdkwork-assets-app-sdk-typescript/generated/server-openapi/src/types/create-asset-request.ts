@@ -1,3 +1,6 @@
+import type { AssetProfile } from './asset-profile';
+import type { AssetSlotInput } from './asset-slot-input';
+import type { AssetType } from './asset-type';
 import type { MediaResource } from './media-resource';
 
 export interface CreateAssetRequest {
@@ -9,4 +12,7 @@ export interface CreateAssetRequest {
   scene?: string;
   source?: string;
   tags?: string[];
+  assetType?: AssetType;
+  profile?: AssetProfile;
+  slots?: AssetSlotInput[];
 }

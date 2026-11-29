@@ -4,9 +4,10 @@ use sdkwork_routes_drive_app_api::composition_host::app_context::DriveRequestCon
 use sdkwork_routes_drive_app_api::composition_host::dto::PageRequest;
 use crate::dto::{
     AssetActionRequest, AssetCollectionItemResponse, AssetCollectionResponse, AssetItemResponse,
-    AssetRelationResponse, CreateAssetCollectionItemRequest, CreateAssetCollectionRequest,
-    CreateAssetRelationRequest, CreateAssetRequest, ListAssetCollectionsQuery, ListAssetsQuery,
-    MediaResourceResponse, UpdateAssetRequest, ASSET_NODE_SELECT_COLUMNS,
+    AssetRelationResponse, AssetSlotInputRequest, AssetSlotResponse, CreateAssetCollectionItemRequest,
+    CreateAssetCollectionRequest, CreateAssetRelationRequest, CreateAssetRequest,
+    ListAssetCollectionsQuery, ListAssetsQuery, MediaResourceResponse, UpdateAssetRequest,
+    ASSET_NODE_SELECT_COLUMNS,
 };
 use sdkwork_routes_drive_app_api::composition_host::error::{
     internal_problem, internal_sql_error, is_unique_constraint_error, map_service_error,
@@ -28,6 +29,11 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::Extension;
 use axum::Json;
+use sdkwork_assets_contract::{
+    validate_asset_profile, validate_asset_slots, AssetContractError, AssetSlotInput,
+    AssetSlotRole, AssetType, StoredAssetSlot, ASSET_PROFILE_PROPERTY_KEY,
+    ASSET_SLOTS_PROPERTY_KEY, ASSET_TYPE_PROPERTY_KEY, DEFAULT_ASSET_TYPE,
+};
 use sdkwork_drive_contract::api::pagination_cursor::{decode_offset_cursor, encode_offset_cursor};
 use sdkwork_drive_contract::drive::domain_events as drive_events;
 use sdkwork_drive_contract::{
@@ -49,6 +55,12 @@ const PROP_TAGS: &str = "global.asset.tags";
 const PROP_ARCHIVED: &str = "global.asset.archived";
 const PROP_ARCHIVE_REASON: &str = "global.asset.archive.reason";
 const PROP_VISIBILITY: &str = "global.asset.visibility";
+/// Property carrying the unified asset type (`ASSET_SPEC.md` section 4).
+const PROP_ASSET_TYPE: &str = ASSET_TYPE_PROPERTY_KEY;
+/// Property carrying the extensible asset profile object.
+const PROP_PROFILE: &str = ASSET_PROFILE_PROPERTY_KEY;
+/// Property carrying the ordered asset slot reference set.
+const PROP_SLOTS: &str = ASSET_SLOTS_PROPERTY_KEY;
 const COLLECTION_KEY_PREFIX: &str = "global.asset.collection.";
 const COLLECTION_ITEM_KEY_PREFIX: &str = "global.asset.collection.item.";
 const RELATION_KEY_PREFIX: &str = "global.asset.relation.";
@@ -62,6 +74,29 @@ struct AssetNodeRow {
     updated_at: String,
 }
 
+/// Catalog metadata stored as `dr_drive_node_property` rows for one asset.
+#[derive(Debug, Clone, Default)]
+struct AssetProperties {
+    description: Option<String>,
+    tags: Option<Vec<String>>,
+    visibility: Option<String>,
+    archived: bool,
+    asset_type: Option<String>,
+    profile: Option<Value>,
+    slots: Option<Vec<StoredAssetSlot>>,
+}
+
+impl AssetProperties {
+    /// @returns the declared asset type, or the default media type.
+    fn asset_type(&self) -> String {
+        self.asset_type
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(DEFAULT_ASSET_TYPE)
+            .to_string()
+    }
+}
+
 pub async fn list_assets(
     State(state): State<AppState>,
     Extension(ctx): Extension<DriveRequestContext>,
@@ -72,6 +107,22 @@ pub async fn list_assets(
     let (subject_type, subject_id) = ctx.resolve_subject()?;
     let kind_filter = normalize_optional_text(query.kind);
     let source_type_filter = normalize_optional_text(query.source_type);
+    let asset_type_filter = match normalize_optional_text(query.asset_type) {
+        Some(raw) => Some(
+            AssetType::parse(&raw)
+                .ok_or_else(|| {
+                    problem(
+                        StatusCode::BAD_REQUEST,
+                        "validation failed",
+                        format!("assetType is invalid: {raw}"),
+                        SdkWorkResultCode::ValidationError,
+                    )
+                })?
+                .as_str()
+                .to_string(),
+        ),
+        None => None,
+    };
     let needle = normalize_optional_text(query.q).map(|value| format!("%{value}%"));
 
     let pool = state.pool.clone();
@@ -80,6 +131,7 @@ pub async fn list_assets(
     let subject_id_for_fetch = subject_id.clone();
     let kind_filter_for_fetch = kind_filter.clone();
     let source_type_filter_for_fetch = source_type_filter.clone();
+    let asset_type_filter_for_fetch = asset_type_filter.clone();
     let needle_for_fetch = needle.clone();
     let reader_acl_predicate = acl_sql::node_reader_visible_sql("dr_drive_node", "$2", "$3");
 
@@ -92,9 +144,13 @@ pub async fn list_assets(
             let subject_id = subject_id_for_fetch.clone();
             let kind_filter = kind_filter_for_fetch.clone();
             let source_type_filter = source_type_filter_for_fetch.clone();
+            let asset_type_filter = asset_type_filter_for_fetch.clone();
             let needle = needle_for_fetch.clone();
             let reader_acl_predicate = reader_acl_predicate.clone();
             async move {
+                // `$4`/`$5` are the asset-type switch and value. The predicate
+                // stays in the statement so the bind layout never depends on
+                // which filters the caller supplied.
                 let mut sql = format!(
                     "SELECT {ASSET_NODE_SELECT_COLUMNS}
                      FROM dr_drive_node
@@ -102,9 +158,18 @@ pub async fn list_assets(
                        AND node_type IN ('file', 'virtual_reference')
                        AND lifecycle_status='active'
                        AND content_state IN ('ready', 'empty')
+                       AND ($4::boolean IS FALSE OR COALESCE((
+                             SELECT p.property_value
+                             FROM dr_drive_node_property p
+                             WHERE p.tenant_id = dr_drive_node.tenant_id
+                               AND p.node_id = dr_drive_node.id
+                               AND p.property_key = '{PROP_ASSET_TYPE}'
+                               AND p.visibility = '{PROPERTY_VISIBILITY}'
+                               AND p.lifecycle_status = 'active'
+                             LIMIT 1), '{DEFAULT_ASSET_TYPE}') = $5)
                        AND ({reader_acl_predicate})"
                 );
-                let mut bind_index = 4_u8;
+                let mut bind_index = 6_u8;
                 if kind_filter.is_some() {
                     sql.push_str(&format!(" AND head_content_type_group=${bind_index}"));
                     bind_index += 1;
@@ -126,7 +191,9 @@ pub async fn list_assets(
                 let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                     .bind(&tenant_id)
                     .bind(&subject_type)
-                    .bind(&subject_id);
+                    .bind(&subject_id)
+                    .bind(asset_type_filter.is_some())
+                    .bind(asset_type_filter.clone().unwrap_or_default());
                 if let Some(kind) = kind_filter.as_deref() {
                     query = query.bind(map_asset_kind_to_content_group(kind));
                 }
@@ -149,9 +216,21 @@ pub async fn list_assets(
     )
     .await?;
 
+    let page_node_ids = rows
+        .iter()
+        .map(|row| row.node.id.clone())
+        .collect::<Vec<_>>();
+    let mut properties_by_node =
+        load_asset_properties_for_nodes(&state.pool, &tenant_id, &page_node_ids).await?;
+
     let items = rows
         .into_iter()
-        .map(|row| asset_item_from_node_row(&row, None, None, None, false))
+        .map(|row| {
+            let properties = properties_by_node.remove(&row.node.id).unwrap_or_default();
+            let mut item = asset_item_from_node_row(&row, properties);
+            item.organization_id = ctx.organization_id.clone();
+            item
+        })
         .collect();
 
     Ok(success_list_page_simple(items, page, next_page_token))
@@ -171,6 +250,39 @@ pub async fn create_asset(
     let tenant_id = ctx.resolve_tenant_id()?;
     let operator_id = ctx.resolve_operator_id()?;
     let organization_id = ctx.organization_id.clone();
+
+    // Validate the unified-asset payload before any node is created so a bad
+    // request never leaves an orphan asset behind.
+    let asset_type = parse_asset_type(payload.asset_type.as_deref())?;
+    let creating_virtual_reference = normalize_optional_text(payload.drive_node_id.clone()).is_none();
+    if asset_type.is_library_entity() && creating_virtual_reference {
+        let reference_title = payload
+            .virtual_reference
+            .as_ref()
+            .and_then(|reference| reference.get("title"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let title = normalize_optional_text(payload.title.clone())
+            .or_else(|| normalize_optional_text(reference_title));
+        if title.is_none() {
+            return Err(problem(
+                StatusCode::BAD_REQUEST,
+                "validation failed",
+                format!("assetType '{}' requires a title", asset_type.as_str()),
+                SdkWorkResultCode::ValidationError,
+            ));
+        }
+    }
+    if let Some(profile) = payload.profile.as_ref() {
+        validate_asset_profile(asset_type, profile).map_err(asset_contract_problem)?;
+    }
+    let resolved_slots = match payload.slots.as_deref() {
+        Some(request_slots) => {
+            let inputs = to_asset_slot_inputs(request_slots)?;
+            Some(resolve_asset_slots(&state.pool, &ctx, &tenant_id, asset_type, &inputs).await?)
+        }
+        None => None,
+    };
 
     let node = if let Some(drive_node_id) = normalize_optional_text(payload.drive_node_id) {
         let node = find_active_node(&state.pool, &tenant_id, &drive_node_id).await?;
@@ -250,6 +362,21 @@ pub async fn create_asset(
         .await?;
     }
 
+    persist_asset_type(
+        &state.pool,
+        &tenant_id,
+        &node,
+        &operator_id,
+        asset_type,
+    )
+    .await?;
+    if let Some(profile) = payload.profile.as_ref() {
+        persist_asset_profile(&state.pool, &tenant_id, &node, &operator_id, profile).await?;
+    }
+    if let Some(slots) = resolved_slots.as_deref() {
+        persist_asset_slots(&state.pool, &tenant_id, &node, &operator_id, slots).await?;
+    }
+
     let item = load_asset_item(
         &state.pool,
         &tenant_id,
@@ -296,6 +423,48 @@ pub async fn update_asset(
     let node = find_active_node(&state.pool, &tenant_id, &asset_id).await?;
     ensure_asset_eligible_node(&node)?;
     acl::ensure_ctx_node_role(&state.pool, &ctx, &node.space_id, &asset_id, "writer").await?;
+
+    let mut stored_by_node =
+        load_asset_properties_for_nodes(&state.pool, &tenant_id, &[asset_id.clone()]).await?;
+    let stored = stored_by_node.remove(&asset_id).unwrap_or_default();
+    let asset_type = match payload.asset_type.as_deref() {
+        Some(raw) => AssetType::parse(raw).ok_or_else(|| {
+            problem(
+                StatusCode::BAD_REQUEST,
+                "validation failed",
+                format!("assetType is invalid: {raw}"),
+                SdkWorkResultCode::ValidationError,
+            )
+        })?,
+        None => AssetType::parse(&stored.asset_type()).unwrap_or(AssetType::Media),
+    };
+    if let Some(profile) = payload.profile.as_ref() {
+        validate_asset_profile(asset_type, profile).map_err(asset_contract_problem)?;
+    }
+    let resolved_slots = match payload.slots.as_deref() {
+        Some(request_slots) => {
+            let inputs = to_asset_slot_inputs(request_slots)?;
+            Some(resolve_asset_slots(&state.pool, &ctx, &tenant_id, asset_type, &inputs).await?)
+        }
+        None => {
+            // A type change must not strand slots the new type cannot carry.
+            if payload.asset_type.is_some() {
+                if let Some(stored_slots) = stored.slots.as_deref() {
+                    let inputs = stored_slots
+                        .iter()
+                        .map(|slot| AssetSlotInput {
+                            slot: slot.slot,
+                            drive_node_id: slot.drive_node_id.clone(),
+                            label: slot.label.clone(),
+                            sort_order: slot.sort_order,
+                        })
+                        .collect::<Vec<_>>();
+                    validate_asset_slots(asset_type, &inputs).map_err(asset_contract_problem)?;
+                }
+            }
+            None
+        }
+    };
 
     if let Some(title) = normalize_optional_text(payload.title) {
         update_node_name_if_needed(
@@ -358,6 +527,23 @@ pub async fn update_asset(
             &operator_id,
         )
         .await?;
+    }
+
+    if payload.asset_type.is_some() {
+        persist_asset_type(
+            &state.pool,
+            &tenant_id,
+            &node,
+            &operator_id,
+            asset_type,
+        )
+        .await?;
+    }
+    if let Some(profile) = payload.profile.as_ref() {
+        persist_asset_profile(&state.pool, &tenant_id, &node, &operator_id, profile).await?;
+    }
+    if let Some(slots) = resolved_slots.as_deref() {
+        persist_asset_slots(&state.pool, &tenant_id, &node, &operator_id, slots).await?;
     }
 
     let item = load_asset_item(
@@ -827,13 +1013,16 @@ fn derive_source_type(source: Option<&str>) -> Option<String> {
     Some("upload".to_string())
 }
 
-fn asset_item_from_node_row(
-    row: &AssetNodeRow,
-    description: Option<String>,
-    tags: Option<Vec<String>>,
-    visibility: Option<String>,
-    archived: bool,
-) -> AssetItemResponse {
+fn asset_item_from_node_row(row: &AssetNodeRow, properties: AssetProperties) -> AssetItemResponse {
+    let AssetProperties {
+        description,
+        tags,
+        visibility,
+        archived,
+        asset_type,
+        profile,
+        slots,
+    } = properties;
     let drive_uri = DriveUri::new(
         &DriveSpaceId::new(&row.node.space_id),
         &DriveNodeId::new(&row.node.id),
@@ -845,6 +1034,23 @@ fn asset_item_from_node_row(
     } else {
         row.node.lifecycle_status.clone()
     };
+    let slots = slots.map(|slots| {
+        slots
+            .into_iter()
+            .map(|slot| AssetSlotResponse {
+                slot: slot.slot.as_str().to_string(),
+                drive_uri: DriveUri::new(
+                    &DriveSpaceId::new(&slot.drive_space_id),
+                    &DriveNodeId::new(&slot.drive_node_id),
+                )
+                .to_string(),
+                drive_space_id: slot.drive_space_id,
+                drive_node_id: slot.drive_node_id,
+                label: slot.label,
+                sort_order: slot.sort_order,
+            })
+            .collect::<Vec<_>>()
+    });
     AssetItemResponse {
         asset_id: row.node.id.clone(),
         id: Some(row.node.id.clone()),
@@ -856,8 +1062,15 @@ fn asset_item_from_node_row(
         drive_uri,
         node_type: row.node.node_type.clone(),
         asset_kind: derive_asset_kind(&row.node),
+        asset_type: asset_type
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(DEFAULT_ASSET_TYPE)
+            .to_string(),
         title: row.node.node_name.clone(),
         description,
+        profile,
+        slots,
         scene: row.node.scene.clone(),
         source: row.node.source.clone(),
         source_type: derive_source_type(row.node.source.as_deref()),
@@ -919,16 +1132,11 @@ async fn load_asset_item(
     let node_row = map_asset_node_row(&row);
     ensure_asset_eligible_node(&node_row.node)?;
 
-    let description = load_asset_property_text(pool, tenant_id, asset_id, PROP_DESCRIPTION).await?;
-    let tags = load_asset_property_json(pool, tenant_id, asset_id, PROP_TAGS)
-        .await?
-        .and_then(|value| serde_json::from_value::<Vec<String>>(value).ok());
-    let visibility = load_asset_property_text(pool, tenant_id, asset_id, PROP_VISIBILITY).await?;
-    let archived = load_asset_property_text(pool, tenant_id, asset_id, PROP_ARCHIVED)
-        .await?
-        .is_some_and(|value| value == "true");
+    let mut page_properties =
+        load_asset_properties_for_nodes(pool, tenant_id, &[asset_id.to_string()]).await?;
+    let properties = page_properties.remove(asset_id).unwrap_or_default();
 
-    let mut item = asset_item_from_node_row(&node_row, description, tags, visibility, archived);
+    let mut item = asset_item_from_node_row(&node_row, properties);
     item.organization_id = organization_id.map(str::to_string);
     if let Some(user_id) =
         load_space_owner_user_id(pool, tenant_id, &node_row.node.space_id).await?
@@ -936,6 +1144,294 @@ async fn load_asset_item(
         item.user_id = Some(user_id);
     }
     Ok(item)
+}
+
+/// Load catalog metadata for one page of asset nodes with a single query.
+///
+/// The list surface must not issue one property query per asset; this loader
+/// keeps pagination store-level and returns a map keyed by drive node id.
+///
+/// @param pool - authoritative PostgreSQL pool.
+/// @param tenant_id - tenant owning the assets.
+/// @param node_ids - asset node ids on the current page.
+/// @returns catalog metadata per node id, defaulting to empty metadata.
+async fn load_asset_properties_for_nodes(
+    pool: &PgPool,
+    tenant_id: &str,
+    node_ids: &[String],
+) -> Result<std::collections::HashMap<String, AssetProperties>, (StatusCode, Json<ProblemDetail>)> {
+    let mut properties_by_node = std::collections::HashMap::new();
+    if node_ids.is_empty() {
+        return Ok(properties_by_node);
+    }
+    let property_keys = vec![
+        PROP_DESCRIPTION.to_string(),
+        PROP_TAGS.to_string(),
+        PROP_ARCHIVED.to_string(),
+        PROP_VISIBILITY.to_string(),
+        PROP_ASSET_TYPE.to_string(),
+        PROP_PROFILE.to_string(),
+        PROP_SLOTS.to_string(),
+    ];
+    let rows = sqlx::query(
+        "SELECT node_id, property_key, property_value
+         FROM dr_drive_node_property
+         WHERE tenant_id=$1
+           AND node_id = ANY($2)
+           AND visibility=$3
+           AND lifecycle_status='active'
+           AND property_key = ANY($4)",
+    )
+    .bind(tenant_id)
+    .bind(node_ids.to_vec())
+    .bind(PROPERTY_VISIBILITY)
+    .bind(property_keys)
+    .fetch_all(pool)
+    .await
+    .map_err(internal_sql_error("load asset properties failed"))?;
+
+    for row in rows {
+        let node_id: String = row.get("node_id");
+        let property_key: String = row.get("property_key");
+        let property_value: String = row.get("property_value");
+        let entry = properties_by_node
+            .entry(node_id)
+            .or_insert_with(AssetProperties::default);
+        match property_key.as_str() {
+            PROP_DESCRIPTION => entry.description = Some(property_value),
+            PROP_TAGS => {
+                entry.tags = serde_json::from_str::<Vec<String>>(&property_value).ok();
+            }
+            PROP_ARCHIVED => entry.archived = property_value == "true",
+            PROP_VISIBILITY => entry.visibility = Some(property_value),
+            PROP_ASSET_TYPE => {
+                entry.asset_type = Some(property_value);
+            }
+            PROP_PROFILE => {
+                entry.profile = serde_json::from_str::<Value>(&property_value).ok();
+            }
+            PROP_SLOTS => {
+                entry.slots = serde_json::from_str::<Vec<StoredAssetSlot>>(&property_value).ok();
+            }
+            _ => {}
+        }
+    }
+    Ok(properties_by_node)
+}
+
+/// Map a contract validation failure to an API validation problem.
+///
+/// @param error - contract error raised by the shared asset taxonomy.
+/// @returns the 400 problem detail reported to the caller.
+fn asset_contract_problem(error: AssetContractError) -> (StatusCode, Json<ProblemDetail>) {
+    problem(
+        StatusCode::BAD_REQUEST,
+        "validation failed",
+        error.to_string(),
+        SdkWorkResultCode::ValidationError,
+    )
+}
+
+/// Resolve the requested asset type, defaulting to `media`.
+///
+/// @param value - caller-supplied `assetType`.
+/// @returns the canonical asset type.
+fn parse_asset_type(value: Option<&str>) -> Result<AssetType, (StatusCode, Json<ProblemDetail>)> {
+    match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None => Ok(AssetType::Media),
+        Some(raw) => AssetType::parse(raw).ok_or_else(|| {
+            problem(
+                StatusCode::BAD_REQUEST,
+                "validation failed",
+                format!("assetType is invalid: {raw}"),
+                SdkWorkResultCode::ValidationError,
+            )
+        }),
+    }
+}
+
+/// Convert caller slot requests into contract inputs.
+///
+/// @param request_slots - caller-supplied slot references.
+/// @returns contract-level slot inputs in display order.
+fn to_asset_slot_inputs(
+    request_slots: &[AssetSlotInputRequest],
+) -> Result<Vec<AssetSlotInput>, (StatusCode, Json<ProblemDetail>)> {
+    request_slots
+        .iter()
+        .map(|slot| {
+            let role = AssetSlotRole::parse(&slot.slot).ok_or_else(|| {
+                problem(
+                    StatusCode::BAD_REQUEST,
+                    "validation failed",
+                    format!("slot is invalid: {}", slot.slot),
+                    SdkWorkResultCode::ValidationError,
+                )
+            })?;
+            Ok(AssetSlotInput {
+                slot: role,
+                drive_node_id: slot.drive_node_id.trim().to_string(),
+                label: normalize_optional_text(slot.label.clone()),
+                sort_order: slot.sort_order,
+            })
+        })
+        .collect()
+}
+
+/// Validate and resolve slot references against Drive, preserving order.
+///
+/// Every referenced node must be an active file the caller can read; the
+/// owning space comes from the node, never from the caller.
+///
+/// @param pool - authoritative PostgreSQL pool.
+/// @param ctx - request context used for node ACL checks.
+/// @param tenant_id - tenant owning the asset.
+/// @param asset_type - asset type the slots belong to.
+/// @param inputs - contract-level slot inputs.
+/// @returns stored slot references with their owning space.
+async fn resolve_asset_slots(
+    pool: &PgPool,
+    ctx: &DriveRequestContext,
+    tenant_id: &str,
+    asset_type: AssetType,
+    inputs: &[AssetSlotInput],
+) -> Result<Vec<StoredAssetSlot>, (StatusCode, Json<ProblemDetail>)> {
+    validate_asset_slots(asset_type, inputs).map_err(asset_contract_problem)?;
+    let mut stored = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let node = find_active_node(pool, tenant_id, &input.drive_node_id).await?;
+        if node.node_type != "file" {
+            return Err(problem(
+                StatusCode::BAD_REQUEST,
+                "validation failed",
+                format!("asset slot {} must reference a file node", input.slot.as_str()),
+                SdkWorkResultCode::ValidationError,
+            ));
+        }
+        acl::ensure_ctx_node_role(pool, ctx, &node.space_id, &node.id, "reader").await?;
+        stored.push(StoredAssetSlot {
+            slot: input.slot,
+            drive_space_id: node.space_id,
+            drive_node_id: node.id,
+            label: input.label.clone(),
+            sort_order: input.sort_order,
+        });
+    }
+    Ok(stored)
+}
+
+/// Persist the asset type property, clearing it for the default media type.
+///
+/// @param pool - authoritative PostgreSQL pool.
+/// @param tenant_id - tenant owning the asset.
+/// @param node - asset node being written.
+/// @param operator_id - actor recorded on the property rows.
+/// @param asset_type - canonical asset type to store.
+async fn persist_asset_type(
+    pool: &PgPool,
+    tenant_id: &str,
+    node: &sdkwork_routes_drive_app_api::composition_host::dto::DriveNodeResponse,
+    operator_id: &str,
+    asset_type: AssetType,
+) -> Result<(), (StatusCode, Json<ProblemDetail>)> {
+    if asset_type == AssetType::Media {
+        return clear_asset_property(
+            pool,
+            tenant_id,
+            &node.id,
+            PROP_ASSET_TYPE,
+            operator_id,
+        )
+        .await;
+    }
+    upsert_asset_property(
+        pool,
+        tenant_id,
+        &node.id,
+        &node.space_id,
+        PROP_ASSET_TYPE,
+        asset_type.as_str(),
+        operator_id,
+    )
+    .await
+}
+
+/// Persist the asset profile object.
+///
+/// @param pool - authoritative PostgreSQL pool.
+/// @param tenant_id - tenant owning the asset.
+/// @param node - asset node being written.
+/// @param operator_id - actor recorded on the property row.
+/// @param profile - profile object already validated for the asset type.
+async fn persist_asset_profile(
+    pool: &PgPool,
+    tenant_id: &str,
+    node: &sdkwork_routes_drive_app_api::composition_host::dto::DriveNodeResponse,
+    operator_id: &str,
+    profile: &Value,
+) -> Result<(), (StatusCode, Json<ProblemDetail>)> {
+    let serialized = serde_json::to_string(profile).map_err(|error| {
+        problem(
+            StatusCode::BAD_REQUEST,
+            "validation failed",
+            format!("profile payload is invalid: {error}"),
+            SdkWorkResultCode::ValidationError,
+        )
+    })?;
+    upsert_asset_property(
+        pool,
+        tenant_id,
+        &node.id,
+        &node.space_id,
+        PROP_PROFILE,
+        &serialized,
+        operator_id,
+    )
+    .await
+}
+
+/// Persist the resolved slot set, clearing it when the set is empty.
+///
+/// @param pool - authoritative PostgreSQL pool.
+/// @param tenant_id - tenant owning the asset.
+/// @param node - asset node being written.
+/// @param operator_id - actor recorded on the property row.
+/// @param slots - resolved slot references in display order.
+async fn persist_asset_slots(
+    pool: &PgPool,
+    tenant_id: &str,
+    node: &sdkwork_routes_drive_app_api::composition_host::dto::DriveNodeResponse,
+    operator_id: &str,
+    slots: &[StoredAssetSlot],
+) -> Result<(), (StatusCode, Json<ProblemDetail>)> {
+    if slots.is_empty() {
+        return clear_asset_property(
+            pool,
+            tenant_id,
+            &node.id,
+            PROP_SLOTS,
+            operator_id,
+        )
+        .await;
+    }
+    let serialized = serde_json::to_string(slots).map_err(|error| {
+        problem(
+            StatusCode::BAD_REQUEST,
+            "validation failed",
+            format!("slots payload is invalid: {error}"),
+            SdkWorkResultCode::ValidationError,
+        )
+    })?;
+    upsert_asset_property(
+        pool,
+        tenant_id,
+        &node.id,
+        &node.space_id,
+        PROP_SLOTS,
+        &serialized,
+        operator_id,
+    )
+    .await
 }
 
 async fn load_space_owner_user_id(
@@ -954,46 +1450,6 @@ async fn load_space_owner_user_id(
     .await
     .map_err(internal_sql_error("load dr_drive_space owner failed"))?;
     Ok(owner_subject_id)
-}
-
-async fn load_asset_property_text(
-    pool: &PgPool,
-    tenant_id: &str,
-    node_id: &str,
-    property_key: &str,
-) -> Result<Option<String>, (StatusCode, Json<ProblemDetail>)> {
-    let value: Option<String> = sqlx::query_scalar(
-        "SELECT property_value
-         FROM dr_drive_node_property
-         WHERE tenant_id=$1 AND node_id=$2 AND property_key=$3 AND visibility=$4 AND lifecycle_status='active'",
-    )
-    .bind(tenant_id)
-    .bind(node_id)
-    .bind(property_key)
-    .bind(PROPERTY_VISIBILITY)
-    .fetch_optional(pool)
-    .await
-    .map_err(internal_sql_error("load asset property failed"))?;
-    Ok(value.filter(|value| !value.trim().is_empty()))
-}
-
-async fn load_asset_property_json(
-    pool: &PgPool,
-    tenant_id: &str,
-    node_id: &str,
-    property_key: &str,
-) -> Result<Option<Value>, (StatusCode, Json<ProblemDetail>)> {
-    let Some(raw) = load_asset_property_text(pool, tenant_id, node_id, property_key).await? else {
-        return Ok(None);
-    };
-    serde_json::from_str(&raw).map(Some).map_err(|error| {
-        problem(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal error",
-            format!("asset property json is invalid: {error}"),
-            SdkWorkResultCode::InternalError,
-        )
-    })
 }
 
 async fn clear_asset_property(
