@@ -42,7 +42,6 @@
     "@sdkwork/utils": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "lucide-react": "catalog:",
-    "react": "catalog:",
     "react-i18next": "catalog:"
   },
   "devDependencies": {
@@ -51,5 +50,8 @@
     "jsdom": "^29.0.1",
     "typescript": "catalog:",
     "vitest": "^4.1.2"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

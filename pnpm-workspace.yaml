@@ -32,10 +32,21 @@ packages:
   - "../sdkwork-iam/sdks/sdkwork-iam-backend-sdk/sdkwork-iam-backend-sdk-typescript/src/index.ts"
   - "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript"
   - "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript/src/index.ts"
+  - "../sdkwork-generations/apps/sdkwork-generations-pc/packages/sdkwork-generations-pc-workspace"
+  - "../sdkwork-appbase/packages/common/foundation/sdkwork-appbase-component-core"
+  - "../sdkwork-audio/apps/sdkwork-audio-pc/packages/sdkwork-audio-pc-generation"
+  - "../sdkwork-generations/apps/sdkwork-generations-pc/packages/sdkwork-generations-pc-asset-config"
+  - "../sdkwork-generations/apps/sdkwork-generations-pc/packages/sdkwork-generations-pc-studio"
+  - "../sdkwork-image/apps/sdkwork-image-pc/packages/sdkwork-image-pc-generation"
+  - "../sdkwork-models/apps/sdkwork-models-pc/packages/sdkwork-models-pc-picker"
+  - "../sdkwork-music/apps/sdkwork-music-pc/packages/sdkwork-music-pc-generation"
+  - "../sdkwork-video/apps/sdkwork-video-pc/packages/sdkwork-video-pc-generation"
+  - "../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-desktop-auth"
+  - "../sdkwork-image/apps/sdkwork-image-common/packages/sdkwork-image-contracts"
 
 catalog:
-  react: ^19.2.8
-  react-dom: ^19.2.8
+  react: ^19.3.1
+  react-dom: ^19.3.1
   "@types/react": ^19.2.14
   "@types/react-dom": ^19.2.3
   typescript: ^6.0.2
