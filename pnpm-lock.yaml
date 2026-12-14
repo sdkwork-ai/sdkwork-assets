@@ -178,9 +178,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.2.17)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -255,9 +252,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -301,9 +295,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -644,9 +635,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -656,9 +644,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.2.17)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -666,6 +651,9 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -681,9 +669,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -894,9 +879,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.91.0(@types/react@19.2.17)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
       react-i18next:
         specifier: 'catalog:'
         version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
