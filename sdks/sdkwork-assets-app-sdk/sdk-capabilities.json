@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:294e1ed6b8805a8b8822b61b3ac5b2ff5a79d16a82a8903ac329a18eea5d2057",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-assets-app-sdk",
+  "sdkName": "sdkwork-assets-app-sdk",
+  "title": "SDKWork Assets App API SDK",
+  "sdkOwner": "sdkwork-assets",
+  "apiAuthority": "sdkwork-assets-app-api",
+  "apiPrefix": "/app/v3/api",
+  "surface": "app-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "dual-token"
+  ],
+  "primaryClient": null,
+  "packageName": "@sdkwork/assets-app-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/assets-app-sdk",
+      "transportPackageName": "sdkwork-assets-app-sdk-generated-typescript",
+      "workspace": "sdkwork-assets-app-sdk-typescript",
+      "generatedOutput": "sdkwork-assets-app-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-assets-app-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/assets-app-sdk",
+      "status": "materialized",
+      "version": null
+    },
+    {
+      "language": "rust",
+      "packageName": "sdkwork-assets-app-sdk",
+      "transportPackageName": "sdkwork-assets-app-sdk-generated-typescript",
+      "workspace": "sdkwork-assets-app-sdk-rust",
+      "generatedOutput": "sdkwork-assets-app-sdk-rust/generated/server-openapi",
+      "generatedReadme": "sdkwork-assets-app-sdk-rust/generated/server-openapi/README.md",
+      "install": "cargo add sdkwork-assets-app-sdk",
+      "status": "materialized",
+      "version": null
+    }
+  ],
+  "resources": [
+    {
+      "name": "assets",
+      "tag": "assets",
+      "operations": [
+        {
+          "operationId": "assets.list",
+          "callPath": "assets.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/assets",
+          "auth": "dual-token",
+          "summary": "List global assets"
+        },
+        {
+          "operationId": "assets.create",
+          "callPath": "assets.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/assets",
+          "auth": "dual-token",
+          "summary": "Create a global asset metadata record"
+        },
+        {
+          "operationId": "assets.retrieve",
+          "callPath": "assets.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/assets/{assetId}",
+          "auth": "dual-token",
+          "summary": "Get a global asset"
+        },
+        {
+          "operationId": "assets.update",
+          "callPath": "assets.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/assets/{assetId}",
+          "auth": "dual-token",
+          "summary": "Update a global asset"
+        },
+        {
+          "operationId": "assets.archive",
+          "callPath": "assets.archive",
+          "action": "archive",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/assets/{assetId}/archive",
+          "auth": "dual-token",
+          "summary": "Archive a global asset"
+        },
+        {
+          "operationId": "assets.restore",
+          "callPath": "assets.restore",
+          "action": "restore",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/assets/{assetId}/restore",
+          "auth": "dual-token",
+          "summary": "Restore an archived global asset"
+        }
+      ]
+    },
+    {
+      "name": "assets.assetCollectionItems",
+      "tag": "assets",
+      "operations": [
+        {
+          "operationId": "assetCollectionItems.create",
+          "callPath": "assets.assetCollectionItems.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/assets/collections/{collectionId}/items",
+          "auth": "dual-token",
+          "summary": "Add an asset to a collection"
+        },
+        {
+          "operationId": "assetCollectionItems.delete",
+          "callPath": "assets.assetCollectionItems.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/assets/collections/{collectionId}/items/{itemId}",
+          "auth": "dual-token",
+          "summary": "Remove an asset from a collection"
+        }
+      ]
+    },
+    {
+      "name": "assets.assetCollections",
+      "tag": "assets",
+      "operations": [
+        {
+          "operationId": "assetCollections.list",
+          "callPath": "assets.assetCollections.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/assets/collections",
+          "auth": "dual-token",
+          "summary": "List asset collections"
+        },
+        {
+          "operationId": "assetCollections.create",
+          "callPath": "assets.assetCollections.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/assets/collections",
+          "auth": "dual-token",
+          "summary": "Create an asset collection"
+        }
+      ]
+    },
+    {
+      "name": "assets.assetRelations",
+      "tag": "assets",
+      "operations": [
+        {
+          "operationId": "assetRelations.create",
+          "callPath": "assets.assetRelations.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/assets/{assetId}/relations",
+          "auth": "dual-token",
+          "summary": "Create an asset relation"
+        },
+        {
+          "operationId": "assetRelations.delete",
+          "callPath": "assets.assetRelations.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/assets/{assetId}/relations/{relationId}",
+          "auth": "dual-token",
+          "summary": "Delete an asset relation"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "workspace": "sdkwork-iam-app-sdk",
+      "role": "appbase-app-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-iam-app-api",
+      "apiPrefix": "/app/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/iam-app-sdk",
+        "rust": "sdkwork-iam-app-sdk",
+        "java": "com.sdkwork:sdkwork-iam-app-sdk",
+        "python": "sdkwork-iam-app-sdk",
+        "go": "github.com/sdkwork/sdkwork-iam-app-sdk"
+      }
+    }
+  ],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/assets-app-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-assets-app-sdk-typescript/generated/server-openapi/README.md",
+      "sdkwork-assets-app-sdk-rust/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": "node sdks/sdkwork-assets-app-sdk/bin/generate-sdk.mjs",
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": [
+      "node tools/assets_sdk_generate.mjs --check",
+      "node --test sdks/sdkwork-assets-app-sdk/tests/sdk-family-smoke.test.mjs"
+    ]
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}
